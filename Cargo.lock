@@ -5042,7 +5042,7 @@ dependencies = [
 
 [[package]]
 name = "wavdwnld"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "motor",
  "serde",

@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WAVDWNLD</title>
+  <link rel="icon" href="logo.svg">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="barra">
+    <div class="marca">
+      <img src="onda.svg" alt="" class="marca-onda">
+      <span class="marca-nombre">WAVDWNLD</span>
+    </div>
+    <nav class="pestanas" role="tablist">
+      <button role="tab" class="pestana" data-vista="cola" aria-selected="true">Cola <span class="contador" id="cuenta-cola"></span></button>
+      <button role="tab" class="pestana" data-vista="historial" aria-selected="false">Historial</button>
+      <button role="tab" class="pestana" data-vista="ajustes" aria-selected="false">Ajustes</button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- ======================= COLA ======================= -->
+    <section class="vista" id="vista-cola">
+      <form class="pegar" id="form-pegar" autocomplete="off">
+        <label for="links" class="oculto">Links</label>
+        <textarea id="links" rows="1" spellcheck="false"
+          placeholder="Busca un tema, pega links, o pega una lista de canciones (una por línea)"></textarea>
+        <button type="submit" class="boton boton-primario" id="btn-agregar">Buscar</button>
+        <button type="button" class="boton boton-fantasma" id="btn-importar" title="Importar una lista de canciones desde un archivo .txt">Importar lista</button>
+        <input type="file" id="archivo-lista" accept=".txt,.csv,.m3u,.m3u8,text/plain" hidden>
+      </form>
+
+      <div class="salida" id="salida">
+        <div class="grupo" role="radiogroup" aria-label="Formato">
+          <button type="button" class="ficha" data-formato="wav">WAV</button>
+          <button type="button" class="ficha" data-formato="aiff">AIFF</button>
+          <button type="button" class="ficha" data-formato="flac">FLAC</button>
+          <button type="button" class="ficha" data-formato="mp3">MP3</button>
+          <button type="button" class="ficha" data-formato="original">Original</button>
+        </div>
+        <div class="calidad" id="calidad">
+          <label class="selector" data-para="pcm">
+            <span>Bits</span>
+            <select id="sel-bits">
+              <option value="16">16 bits</option>
+              <option value="24">24 bits</option>
+            </select>
+          </label>
+          <label class="selector" data-para="pcm">
+            <span>Frecuencia</span>
+            <select id="sel-frecuencia">
+              <option value="44100">44,1 kHz</option>
+              <option value="48000">48 kHz</option>
+              <option value="0">Como el original</option>
+            </select>
+          </label>
+          <label class="selector" data-para="mp3">
+            <span>Calidad</span>
+            <select id="sel-mp3">
+              <option value="320">320 kbps</option>
+              <option value="v0">VBR V0</option>
+            </select>
+          </label>
+          <p class="nota" data-para="original">Sin convertir: el audio tal como lo entrega el sitio.</p>
+        </div>
+        <button type="button" class="destino" id="btn-destino" title="Cambiar carpeta de destino">
+          <span class="destino-etiqueta">Guardar en</span>
+          <span class="destino-ruta" id="ruta-destino">…</span>
+        </button>
+      </div>
+
+      <section class="resultados" id="resultados" hidden>
+        <div class="resultados-cabeza">
+          <p class="resultados-titulo" id="resultados-titulo"></p>
+          <button type="button" class="icono" id="cerrar-resultados" title="Cerrar resultados" aria-label="Cerrar resultados">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+          </button>
+        </div>
+        <ol class="resultados-lista" id="resultados-lista"></ol>
+      </section>
+
+      <ol class="cola" id="cola" aria-live="polite"></ol>
+
+      <div class="vacio" id="cola-vacia">
+        <img src="onda.svg" alt="" class="vacio-onda">
+        <p class="vacio-titulo">Tu cola está vacía</p>
+        <p class="vacio-texto">Escribe el nombre de un tema para buscarlo en SoundCloud, pega links, o pega una lista de canciones (una por línea) y WAVDWNLD busca cada una. También puedes presionar <kbd>Ctrl</kbd> + <kbd>V</kbd> en cualquier parte.</p>
+      </div>
+
+      <div class="reproductor" id="reproductor" hidden>
+        <div class="reproductor-cabeza">
+          <p class="reproductor-titulo" id="reproductor-titulo"></p>
+          <button type="button" class="icono" id="cerrar-reproductor" title="Dejar de escuchar" aria-label="Dejar de escuchar">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+          </button>
+        </div>
+        <div class="reproductor-marco" id="reproductor-marco"></div>
+      </div>
+
+      <footer class="pie" id="pie">
+        <p class="resumen" id="resumen"></p>
+        <div class="pie-acciones">
+          <button type="button" class="boton boton-fantasma" id="btn-limpiar">Quitar terminadas</button>
+          <button type="button" class="boton boton-primario" id="btn-descargar">Descargar</button>
+        </div>
+      </footer>
+    </section>
+
+    <!-- ======================= HISTORIAL ======================= -->
+    <section class="vista" id="vista-historial" hidden>
+      <div class="encabezado">
+        <h1>Historial</h1>
+        <input type="search" id="buscar" placeholder="Buscar por artista o título" class="buscar">
+        <button type="button" class="boton boton-fantasma" id="btn-vaciar">Vaciar historial</button>
+      </div>
+      <ol class="historial" id="historial"></ol>
+      <div class="vacio" id="historial-vacio" hidden>
+        <p class="vacio-titulo">Todavía no descargas nada</p>
+        <p class="vacio-texto">Lo que descargues aparecerá aquí, con botones para abrirlo o ir a su carpeta.</p>
+      </div>
+    </section>
+
+    <!-- ======================= AJUSTES ======================= -->
+    <section class="vista" id="vista-ajustes" hidden>
+      <div class="encabezado"><h1>Ajustes</h1></div>
+      <dl class="ajustes">
+        <div class="ajuste">
+          <dt>Carpeta de destino</dt>
+          <dd>
+            <p class="ajuste-valor" id="aj-carpeta"></p>
+            <div class="ajuste-botones">
+              <button type="button" class="boton" id="aj-cambiar">Cambiar</button>
+              <button type="button" class="boton boton-fantasma" id="aj-abrir">Abrir</button>
+            </div>
+          </dd>
+        </div>
+        <div class="ajuste">
+          <dt>Motor de descarga</dt>
+          <dd>
+            <p class="ajuste-valor">yt-dlp <span id="aj-version">—</span></p>
+            <p class="ajuste-ayuda">Se actualiza solo cada tres días. Si un link que antes funcionaba empieza a fallar, actualízalo a mano.</p>
+            <div class="ajuste-botones">
+              <button type="button" class="boton" id="aj-actualizar">Actualizar ahora</button>
+            </div>
+          </dd>
+        </div>
+        <div class="ajuste">
+          <dt>Canciones con DRM</dt>
+          <dd>
+            <p class="ajuste-ayuda">WAVDWNLD revisa cada link antes de bajarlo. Si la canción tiene protección anticopia (DRM), te avisa y no la descarga.</p>
+          </dd>
+        </div>
+        <div class="ajuste">
+          <dt>Acerca de</dt>
+          <dd>
+            <p class="ajuste-ayuda">WAVDWNLD <span id="aj-app"></span>. Usa <a href="#" data-link="https://github.com/yt-dlp/yt-dlp">yt-dlp</a> y <a href="#" data-link="https://ffmpeg.org">FFmpeg</a>. Descarga solo música tuya, con descarga autorizada o con una licencia que lo permita.</p>
+          </dd>
+        </div>
+      </dl>
+    </section>
+  </main>
+
+  <!-- Primera vez: preparando herramientas -->
+  <div class="capa" id="capa" hidden>
+    <div class="capa-caja">
+      <img src="onda.svg" alt="" class="capa-onda">
+      <p class="capa-titulo" id="capa-titulo">Preparando WAVDWNLD</p>
+      <p class="capa-texto" id="capa-texto">Esto pasa solo la primera vez.</p>
+      <div class="barra-avance"><div id="capa-avance"></div></div>
+      <button type="button" class="boton" id="capa-reintentar" hidden>Reintentar</button>
+    </div>
+  </div>
+
+  <div class="aviso" id="aviso" role="status" hidden></div>
+
+  <template id="tpl-item">
+    <li class="item">
+      <div class="item-portada"><img alt="" loading="lazy"></div>
+      <div class="item-cuerpo">
+        <div class="item-linea">
+          <p class="item-titulo"></p>
+          <p class="item-estado"></p>
+        </div>
+        <p class="item-sub"></p>
+        <p class="coincidencia" hidden></p>
+        <svg class="item-onda" viewBox="0 0 640 40" preserveAspectRatio="none" aria-hidden="true"></svg>
+        <ol class="alternativas" hidden></ol>
+        <form class="editor" hidden>
+          <label>Título<input name="titulo"></label>
+          <label>Artista<input name="artista"></label>
+          <label>Álbum<input name="album"></label>
+          <label class="corto">Año<input name="anio" inputmode="numeric" maxlength="4"></label>
+          <label>Género<input name="genero"></label>
+          <div class="editor-botones">
+            <button type="button" class="boton boton-fantasma" data-accion="cancelar-edicion">Descartar</button>
+            <button type="submit" class="boton boton-primario">Guardar etiquetas</button>
+          </div>
+        </form>
+      </div>
+      <div class="item-acciones"></div>
+    </li>
+  </template>
+
+  <script src="app.js"></script>
+</body>
+</html>

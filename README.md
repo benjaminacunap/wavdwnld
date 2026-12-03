@@ -2,7 +2,9 @@
 
 Descarga canciones de SoundCloud, YouTube y otros sitios en WAV, AIFF, FLAC o MP3, con título, artista y portada incluidos.
 
-- Pega uno o varios links, o el link de un set o playlist completo.
+- **Busca temas de SoundCloud** directo desde la app, o pega links, sets y playlists.
+- **Pega una lista de canciones** (una por línea, o importa un .txt) y la app busca cada una y elige la versión correcta.
+- **Escucha antes de bajar** con el reproductor oficial de SoundCloud, para confirmar que es el tema que buscas.
 - Antes de bajar ves la portada, el artista y la duración, y puedes corregir las etiquetas.
 - Eliges formato y calidad: WAV/AIFF/FLAC de 16 o 24 bits a 44,1 o 48 kHz, MP3 de 320 kbps o V0, u Original sin convertir.
 - **Si una canción tiene DRM (protección anticopia), la app te avisa y no la descarga.**
@@ -37,9 +39,15 @@ La app no está dañada: es el mensaje que muestra macOS para apps descargadas q
 
 ## Usar
 
-1. Copia el link de una canción, un set o una playlist.
-2. Pégalo en WAVDWNLD (o presiona `Ctrl + V`, o `⌘ + V` en Mac, en cualquier parte de la ventana).
-3. Elige el formato y la calidad, revisa las etiquetas con el lápiz si quieres, y presiona **Descargar**.
+En el cuadro de arriba puedes escribir tres cosas:
+
+- **El nombre de un tema** (por ejemplo `Mochakk Da Fonk`): aparecen los resultados de SoundCloud. Escúchalos con 🎧 y agrega el que quieras.
+- **Uno o varios links** de canciones, sets o playlists.
+- **Una lista de canciones**, una por línea (`Artista - Tema`). Sirven tracklists copiados tal cual, con numeración u horas (`03. Artista - Tema`, `[01:12] Artista - Tema`). La app busca cada una y elige la coincidencia más clara; si no está segura, la marca como **Elige cuál es** para que escojas tú con el botón de flechas. También puedes usar **Importar lista** con un archivo .txt.
+
+Después elige el formato y la calidad, revisa las etiquetas con el lápiz si quieres, y presiona **Descargar**.
+
+Atajo: `Ctrl + V` (o `⌘ + V` en Mac) en cualquier parte de la ventana pega y procesa lo que tengas copiado.
 
 Los archivos quedan como `Artista - Título.wav` en la carpeta que elijas (por defecto, `Música\WAVDWNLD`).
 
