@@ -1,5 +1,6 @@
 //! WAVDWNLD: conecta la interfaz con el motor.
 
+use motor::busqueda;
 use motor::descarga::{self, Fallo, Progreso, Resultado, Trabajo};
 use motor::herramientas::{self, Herramientas};
 use motor::historial::{self, Entrada};
@@ -131,6 +132,18 @@ async fn sondear(app: AppHandle, estado: State<'_, Estado>, url: String) -> Resu
         }
     }
     Ok(sondeo::sondear(&h, &url).await)
+}
+
+/// Busca en SoundCloud. Cada resultado trae un puntaje de qué tanto se parece a la búsqueda.
+#[tauri::command]
+async fn buscar(estado: State<'_, Estado>, consulta: String, cuantos: Option<u32>) -> Result<Vec<busqueda::Encontrado>, String> {
+    busqueda::buscar(&estado.herramientas(), &consulta, cuantos.unwrap_or(10)).await
+}
+
+/// Puntaje mínimo para que el modo lista elija solo.
+#[tauri::command]
+fn puntaje_seguro() -> f64 {
+    busqueda::PUNTAJE_SEGURO
 }
 
 #[tauri::command]
@@ -295,6 +308,8 @@ pub fn run() {
             preparar,
             actualizar_motor,
             sondear,
+            buscar,
+            puntaje_seguro,
             descargar,
             cancelar,
             guardar_ajustes,

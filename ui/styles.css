@@ -280,3 +280,42 @@ main { overflow: hidden; min-height: 0; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ---------------------------------------------------------------- búsqueda */
+.pegar #btn-importar { padding: 0 16px; }
+.resultados {
+  margin: 14px 28px 4px; border: 1px solid var(--linea); border-radius: var(--radio);
+  background: var(--panel); max-height: 46vh; display: flex; flex-direction: column; min-height: 0;
+}
+.resultados-cabeza { display: flex; align-items: center; justify-content: space-between; padding: 10px 10px 6px 16px; }
+.resultados-titulo { margin: 0; font-weight: 650; }
+.resultados[data-cargando] .resultados-titulo { color: var(--tenue); animation: espera 1.4s ease-in-out infinite; }
+.resultados-lista, .alternativas { list-style: none; margin: 0; padding: 0 6px 8px; overflow-y: auto; }
+.resultado {
+  display: grid; grid-template-columns: 44px 1fr auto; gap: 12px; align-items: center;
+  padding: 8px 10px; border-radius: var(--radio-chico);
+}
+.resultado:hover { background: var(--panel-2); }
+.resultado .item-portada { width: 44px; height: 44px; }
+.resultado .item-titulo { font-size: var(--t-base); }
+.resultado .item-sub { margin: 1px 0 0; }
+.resultado .item-acciones { padding-top: 0; }
+
+/* alternativas dentro de un ítem de la cola */
+.alternativas {
+  margin-top: 10px; padding: 6px; background: var(--panel); border: 1px solid var(--linea); border-radius: var(--radio);
+  max-height: 300px;
+}
+.coincidencia { margin: -4px 0 6px; font-size: 12px; color: var(--tenue); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.item[data-estado="buscando"] .item-titulo { color: var(--tenue); }
+.item[data-estado="buscando"] .item-onda .base { animation: espera 1.4s ease-in-out infinite; }
+.item[data-estado="sin_coincidencia"] .item-estado { color: var(--ambar); }
+.item[data-estado="sin_coincidencia"] .item-onda, .item[data-estado="repetida"] .item-onda { display: none; }
+.item[data-estado="repetida"] .item-estado { color: var(--tenue); }
+
+/* ---------------------------------------------------------------- reproductor */
+.reproductor { border-top: 1px solid var(--linea); padding: 8px 28px 10px; background: var(--negro); }
+.reproductor-cabeza { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.reproductor-titulo { margin: 0; font-size: var(--t-chica); color: var(--tenue); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.reproductor-titulo::before { content: "Escuchando: "; color: var(--rojo-vivo); }
+.reproductor-marco iframe { width: 100%; border: 0; border-radius: var(--radio-chico); display: block; background: var(--panel); }

@@ -1,5 +1,6 @@
 //! Motor de WAVDWNLD: todo lo que no es interfaz.
 
+pub mod busqueda;
 pub mod descarga;
 pub mod etiquetas;
 pub mod herramientas;

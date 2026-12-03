@@ -3,7 +3,7 @@
 /* ------------------------------------------------------------------ puente con Rust */
 const T = window.__TAURI__ || crearSimulador();
 const invoke = T.core.invoke;
-const escuchar = T.event.listen;
+const alEvento = T.event.listen;
 const dialogo = {
   open: (o) => (T.dialog ? T.dialog.open(o) : invoke("plugin:dialog|open", { options: o })),
   ask: (msg, o) => (T.dialog ? T.dialog.ask(msg, o) : Promise.resolve(window.confirm(msg))),
@@ -25,6 +25,9 @@ const $$ = (sel, raiz = document) => [...raiz.querySelectorAll(sel)];
 
 const TEXTO_ESTADO = {
   sondeando: "Leyendo el link…",
+  buscando: "Buscando en SoundCloud…",
+  sin_coincidencia: "Elige cuál es",
+  repetida: "Ya está en la cola",
   lista: "Lista",
   en_cola: "En cola",
   descargando: "Descargando",
@@ -37,7 +40,9 @@ const TEXTO_ESTADO = {
   error: "No se pudo",
 };
 const EN_CURSO = new Set(["en_cola", "descargando", "convirtiendo", "etiquetando"]);
-const BLOQUEADAS = new Set(["drm", "vista_previa", "en_vivo", "error"]);
+const BLOQUEADAS = new Set(["drm", "vista_previa", "en_vivo", "error", "repetida"]);
+const ESPERANDO = new Set(["sondeando", "buscando"]);
+let PUNTAJE_SEGURO = 0.62;
 
 const ICONOS = {
   editar: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M10.5 2.5l3 3L6 13H3v-3z"/></svg>',
@@ -46,6 +51,8 @@ const ICONOS = {
   abrir: '<svg viewBox="0 0 16 16" fill="currentColor"><path d="M5 3.2v9.6L12.8 8z"/></svg>',
   carpeta: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 4.5h4l1.5 1.5H14v6.5H2z"/></svg>',
   reintentar: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M13 8a5 5 0 1 1-1.6-3.7M13 2.5v3h-3"/></svg>',
+  escuchar: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2.5 10V8a5.5 5.5 0 0 1 11 0v2"/><rect x="2" y="9.5" width="3" height="4.5" rx="1"/><rect x="11" y="9.5" width="3" height="4.5" rx="1"/></svg>',
+  cambiar: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 5h9l-2.5-2.5M13 11H4l2.5 2.5"/></svg>',
   link: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M9 3h4v4M13 3L7.5 8.5M11 9.5V13H3V5h3.5"/></svg>',
 };
 
@@ -65,6 +72,27 @@ function duracion(seg) {
   const m = Math.floor((s % 3600) / 60);
   const r = String(s % 60).padStart(2, "0");
   return h ? `${h}:${String(m).padStart(2, "0")}:${r}` : `${m}:${r}`;
+}
+
+function reproducciones(n) {
+  if (n == null) return "";
+  if (n >= 1e6) return `${(n / 1e6).toLocaleString("es-CL", { maximumFractionDigits: 1 })} M reproducciones`;
+  if (n >= 1e3) return `${(n / 1e3).toLocaleString("es-CL", { maximumFractionDigits: 1 })} mil reproducciones`;
+  return `${n} reproducciones`;
+}
+
+/** Quita numeración y horas de una línea de tracklist («03. Artista - Tema»). */
+function limpiarLinea(l) {
+  let s = l.trim();
+  for (let i = 0; i < 3; i++) {
+    s = s
+      .replace(/^\[?\d{1,2}:\d{2}(:\d{2})?\]?\s*[-–]?\s*/, "")
+      .replace(/^\d{1,4}(\.|\)|\])\s*/, "")
+      .replace(/^\d{1,4}\s+[-–]\s+/, "")
+      .replace(/^[•*\->·]\s*/, "")
+      .trim();
+  }
+  return s;
 }
 
 function sitio(clave) {
@@ -142,7 +170,7 @@ function avanceTotal(it) {
 function crearElemento(it) {
   const el = $("#tpl-item").content.firstElementChild.cloneNode(true);
   el.dataset.id = it.id;
-  dibujarOnda($(".item-onda", el), it.url, it.id);
+  dibujarOnda($(".item-onda", el), it.url || it.consulta || it.id, it.id);
   $(".editor", el).addEventListener("submit", (e) => {
     e.preventDefault();
     const f = new FormData(e.target);
@@ -181,7 +209,9 @@ function render(it) {
   $(".item-estado", el).textContent = txt;
 
   const sub = $(".item-sub", el);
-  const partes = it.estado === "sondeando" ? [it.url] : [it.meta?.artista, duracion(it.duracion), sitio(it.sitio)];
+  const partes = ESPERANDO.has(it.estado) || it.estado === "sin_coincidencia" || (it.estado === "repetida" && !it.sitio)
+    ? [it.consulta || it.url]
+    : [it.meta?.artista, duracion(it.duracion), sitio(it.sitio)];
   sub.replaceChildren(...partes.filter(Boolean).map((t) => {
     const span = document.createElement("span");
     span.textContent = t;
@@ -201,8 +231,18 @@ function render(it) {
 
   $(".corte rect", el).setAttribute("width", String(640 * avanceTotal(it)));
 
+  const coin = $(".coincidencia", el);
+  coin.hidden = !(it.consulta && it.url && !ESPERANDO.has(it.estado));
+  if (!coin.hidden) coin.textContent = `Buscaste «${it.consulta}»`;
+
   const acciones = $(".item-acciones", el);
   acciones.replaceChildren();
+  if (it.url && !ESPERANDO.has(it.estado) && it.estado !== "hecho") {
+    acciones.append(boton("escuchar", "Escuchar", () => escuchar(it.url, it.meta?.titulo, it.meta?.artista)));
+  }
+  if ((it.alternativas?.length || 0) > (it.url ? 1 : 0) && !EN_CURSO.has(it.estado) && it.estado !== "hecho" && !ESPERANDO.has(it.estado)) {
+    acciones.append(boton("cambiar", it.url ? "Elegir otra versión" : "Elegir cuál es", () => alternarAlternativas(it)));
+  }
   if (it.estado === "lista") {
     acciones.append(boton("editar", "Editar etiquetas", () => abrirEditor(it)));
   }
@@ -214,9 +254,9 @@ function render(it) {
       boton("carpeta", "Mostrar en la carpeta", () => invoke("mostrar_en_carpeta", { ruta: it.ruta }).catch(aviso)),
     );
   } else if (it.estado === "error") {
-    acciones.append(boton("reintentar", "Reintentar", () => sondearItem(it)));
+    acciones.append(boton("reintentar", "Reintentar", () => (it.url ? sondearItem(it) : buscarItem(it))));
   }
-  if (!EN_CURSO.has(it.estado) && it.estado !== "sondeando") {
+  if (!EN_CURSO.has(it.estado) && !ESPERANDO.has(it.estado)) {
     acciones.append(boton("quitar", "Quitar de la cola", () => quitar(it)));
   }
   resumen();
@@ -232,7 +272,8 @@ function abrirEditor(it) {
 function quitar(it) {
   estado.items = estado.items.filter((x) => x !== it);
   estado.porId.delete(it.id);
-  estado.urls.delete(it.url);
+  if (it.url) estado.urls.delete(it.url);
+  if (estado.reproduciendo && estado.reproduciendo === it.url) cerrarReproductor();
   it.el.remove();
   limpiarGrupos();
   resumen();
@@ -256,7 +297,11 @@ function resumen() {
   if (curso) partes.push(`<strong>${curso}</strong> en curso`);
   if (hechas) partes.push(`${hechas} ${hechas === 1 ? "guardada" : "guardadas"}`);
   if (drm) partes.push(`${drm} con DRM, que no se ${drm === 1 ? "descargará" : "descargarán"}`);
-  const otras = n("error") + n("vista_previa") + n("en_vivo");
+  const revisar = n("sin_coincidencia");
+  if (revisar) partes.push(`${revisar} por elegir`);
+  const buscando = n("buscando") + n("sondeando");
+  if (buscando) partes.push(`${buscando} ${buscando === 1 ? "buscándose" : "buscándose"}`);
+  const otras = n("error") + n("vista_previa") + n("en_vivo") + n("repetida");
   if (otras) partes.push(`${otras} con problemas`);
   $("#resumen").innerHTML = partes.join(", ") || "Nada en la cola";
   const btn = $("#btn-descargar");
@@ -264,7 +309,7 @@ function resumen() {
   btn.textContent = listas > 1 ? `Descargar ${listas}` : "Descargar";
   $("#btn-limpiar").disabled = !(hechas || drm || otras);
   const vacia = estado.items.length === 0;
-  $("#cola-vacia").hidden = !vacia;
+  $("#cola-vacia").hidden = !vacia || !$("#resultados").hidden;
   $("#pie").hidden = vacia;
   $("#cuenta-cola").textContent = curso || listas ? String(curso + listas) : "";
 }
@@ -379,6 +424,202 @@ function descargarTodo() {
         render(it);
       });
   }
+}
+
+
+/* ------------------------------------------------------------------ escuchar antes de bajar
+   Usa el reproductor oficial de SoundCloud (o de YouTube): se escucha por streaming,
+   tal como en el sitio, sin descargar nada. */
+function urlReproductor(url) {
+  const u = url.toLowerCase();
+  if (u.includes("soundcloud.com")) {
+    const q = new URLSearchParams({
+      url, auto_play: "true", visual: "false", hide_related: "true", show_comments: "false",
+      show_reposts: "false", show_teaser: "false", color: "#f0174f",
+    });
+    return { src: `https://w.soundcloud.com/player/?${q}`, alto: 166 };
+  }
+  const yt = url.match(/(?:youtu\.be\/|v=|\/shorts\/|\/embed\/)([\w-]{11})/);
+  if (yt) return { src: `https://www.youtube-nocookie.com/embed/${yt[1]}?autoplay=1&rel=0`, alto: 200 };
+  return null;
+}
+
+function escuchar(url, titulo, artista) {
+  const r = urlReproductor(url);
+  if (!r) {
+    invoke("abrir_link", { url }).catch(aviso);
+    return;
+  }
+  const marco = $("#reproductor-marco");
+  const f = document.createElement("iframe");
+  f.src = r.src;
+  f.height = r.alto;
+  f.allow = "autoplay; encrypted-media";
+  f.title = "Reproductor";
+  marco.replaceChildren(f);
+  $("#reproductor-titulo").textContent = [artista, titulo].filter(Boolean).join(" — ") || url;
+  $("#reproductor").hidden = false;
+  estado.reproduciendo = url;
+}
+
+function cerrarReproductor() {
+  $("#reproductor-marco").replaceChildren(); // quitar el iframe detiene el audio
+  $("#reproductor").hidden = true;
+  estado.reproduciendo = null;
+}
+
+/* ------------------------------------------------------------------ búsqueda */
+function filaResultado(r, alAgregar, textoBoton = "Agregar") {
+  const li = document.createElement("li");
+  li.className = "resultado";
+  const portada = document.createElement("div");
+  portada.className = "item-portada";
+  if (r.portada) {
+    const img = document.createElement("img");
+    img.loading = "lazy";
+    img.alt = "";
+    img.src = r.portada;
+    img.onerror = () => img.remove();
+    portada.append(img);
+  }
+  const cuerpo = document.createElement("div");
+  cuerpo.className = "item-cuerpo";
+  const t = document.createElement("p");
+  t.className = "item-titulo";
+  t.textContent = r.titulo;
+  const sub = document.createElement("p");
+  sub.className = "item-sub";
+  for (const x of [r.artista, duracion(r.duracion), reproducciones(r.reproducciones)].filter(Boolean)) {
+    const span = document.createElement("span");
+    span.textContent = x;
+    sub.append(span);
+  }
+  cuerpo.append(t, sub);
+  const acc = document.createElement("div");
+  acc.className = "item-acciones";
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "boton boton-mini";
+  const yaEsta = estado.urls.has(r.url);
+  b.textContent = yaEsta ? "En la cola" : textoBoton;
+  b.disabled = yaEsta;
+  b.addEventListener("click", () => {
+    if (alAgregar(r) !== false) {
+      b.textContent = "En la cola";
+      b.disabled = true;
+    }
+  });
+  acc.append(boton("escuchar", "Escuchar", () => escuchar(r.url, r.titulo, r.artista)), b);
+  li.append(portada, cuerpo, acc);
+  return li;
+}
+
+let busquedaActual = 0;
+async function buscarInteractivo(consulta) {
+  const n = ++busquedaActual;
+  const panel = $("#resultados");
+  const lista = $("#resultados-lista");
+  panel.hidden = false;
+  resumen();
+  panel.dataset.cargando = "si";
+  $("#resultados-titulo").textContent = `Buscando «${consulta}» en SoundCloud…`;
+  lista.replaceChildren();
+  try {
+    const res = await invoke("buscar", { consulta, cuantos: 15 });
+    if (n !== busquedaActual) return;
+    $("#resultados-titulo").textContent = res.length
+      ? `Resultados para «${consulta}»`
+      : `SoundCloud no encontró nada para «${consulta}». Prueba con otras palabras.`;
+    for (const r of res) {
+      lista.append(filaResultado(r, (x) => {
+        const nuevos = agregarLinks(x.url);
+        return nuevos.length > 0;
+      }));
+    }
+  } catch (e) {
+    if (n === busquedaActual) $("#resultados-titulo").textContent = `No se pudo buscar: ${e}`;
+  } finally {
+    if (n === busquedaActual) delete panel.dataset.cargando;
+  }
+}
+
+/* Lista de canciones: cada línea se busca y se elige la mejor coincidencia. */
+function agregarLista(lineas) {
+  const consultas = [...new Set(lineas.map(limpiarLinea).filter((l) => l.length > 1))];
+  if (consultas.length > 300) aviso("Son muchas: agrego las primeras 300.");
+  const cola = $("#cola");
+  for (const consulta of consultas.slice(0, 300)) {
+    const it = { id: nuevoId(), url: null, consulta, estado: "buscando", meta: { titulo: consulta } };
+    estado.items.push(it);
+    estado.porId.set(it.id, it);
+    cola.append(crearElemento(it));
+    render(it);
+    buscarItem(it);
+  }
+}
+
+function buscarItem(it) {
+  it.estado = "buscando";
+  it.mensaje = null;
+  render(it);
+  filaSondeo(() => invoke("buscar", { consulta: it.consulta, cuantos: 8 }))
+    .then((res) => {
+      if (!estado.porId.has(it.id)) return;
+      it.alternativas = res;
+      let mejor = null;
+      for (const r of res) if (!mejor || r.puntaje > mejor.puntaje + 1e-9) mejor = r;
+      if (mejor && mejor.puntaje >= PUNTAJE_SEGURO) {
+        if (estado.urls.has(mejor.url)) {
+          it.estado = "repetida";
+          it.mensaje = "Esta canción ya estaba en la cola.";
+          render(it);
+          return;
+        }
+        usarUrl(it, mejor);
+      } else {
+        it.estado = "sin_coincidencia";
+        it.mensaje = res.length
+          ? "No encontré una coincidencia clara. Elige la correcta con el botón de flechas, o quítala."
+          : "SoundCloud no tiene resultados para esta búsqueda.";
+        render(it);
+      }
+    })
+    .catch((e) => {
+      it.estado = "error";
+      it.mensaje = `No se pudo buscar: ${e}`;
+      render(it);
+    });
+}
+
+function usarUrl(it, r) {
+  if (it.url) estado.urls.delete(it.url);
+  it.url = r.url;
+  it.urlFinal = null;
+  it.portada = r.portada;
+  it.meta = { titulo: r.titulo, artista: r.artista };
+  estado.urls.add(r.url);
+  $(".alternativas", it.el).hidden = true;
+  sondearItem(it);
+}
+
+function alternarAlternativas(it) {
+  const ol = $(".alternativas", it.el);
+  if (!ol.hidden) {
+    ol.hidden = true;
+    return;
+  }
+  ol.replaceChildren();
+  for (const r of it.alternativas || []) {
+    if (r.url === it.url) continue;
+    ol.append(filaResultado(r, (x) => {
+      if (estado.urls.has(x.url)) {
+        aviso("Esa ya está en la cola.");
+        return false;
+      }
+      usarUrl(it, x);
+    }, "Usar esta"));
+  }
+  ol.hidden = false;
 }
 
 /* ------------------------------------------------------------------ formato y carpeta */
@@ -496,23 +737,24 @@ async function iniciar() {
   const ini = await invoke("inicio");
   estado.ajustes = ini.ajustes;
   estado.historial = ini.historial;
+  invoke("puntaje_seguro").then((v) => (PUNTAJE_SEGURO = v)).catch(() => {});
   $("#aj-app").textContent = ini.version;
   pintarSalida();
   renderHistorial();
   resumen();
 
-  escuchar("progreso", ({ payload: p }) => {
+  alEvento("progreso", ({ payload: p }) => {
     const it = estado.porId.get(p.id);
     if (!it || it.estado === "hecho") return;
     it.estado = p.etapa;
     it.avance = p.avance;
     render(it);
   });
-  escuchar("historial", ({ payload }) => {
+  alEvento("historial", ({ payload }) => {
     estado.historial = payload;
     renderHistorial();
   });
-  escuchar("instalacion", ({ payload: p }) => {
+  alEvento("instalacion", ({ payload: p }) => {
     const capa = $("#capa");
     if (!p.texto) {
       capa.hidden = true;
@@ -552,20 +794,64 @@ areaLinks.addEventListener("keydown", (e) => {
     $("#form-pegar").requestSubmit();
   }
 });
+function procesarTexto(texto) {
+  const lineas = texto.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const conLink = lineas.filter((l) => extraerLinks(l).length);
+  const sinLink = lineas.filter((l) => !extraerLinks(l).length);
+  if (conLink.length) agregarLinks(conLink.join("\n"));
+  if (sinLink.length === 1 && !conLink.length) buscarInteractivo(limpiarLinea(sinLink[0]));
+  else if (sinLink.length) agregarLista(sinLink);
+}
+
 $("#form-pegar").addEventListener("submit", (e) => {
   e.preventDefault();
-  agregarLinks(areaLinks.value);
+  if (!areaLinks.value.trim()) return;
+  procesarTexto(areaLinks.value);
   areaLinks.value = "";
   areaLinks.style.height = "";
+  actualizarBotonAgregar();
 });
+
+function actualizarBotonAgregar() {
+  const lineas = areaLinks.value.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const links = lineas.filter((l) => extraerLinks(l).length).length;
+  const otras = lineas.length - links;
+  $("#btn-agregar").textContent =
+    otras > 1 ? `Buscar ${otras} canciones` : links && !otras ? (links > 1 ? `Agregar ${links} links` : "Agregar link") : "Buscar";
+}
+areaLinks.addEventListener("input", actualizarBotonAgregar);
+
+$("#btn-importar").addEventListener("click", () => $("#archivo-lista").click());
+$("#archivo-lista").addEventListener("change", async (e) => {
+  const f = e.target.files?.[0];
+  if (!f) return;
+  const texto = await f.text();
+  e.target.value = "";
+  // .m3u: ignorar líneas de control; .csv: unir las dos primeras columnas.
+  const lineas = texto.split(/\r?\n/)
+    .filter((l) => l.trim() && !l.startsWith("#"))
+    .map((l) => (f.name.toLowerCase().endsWith(".csv") ? l.split(/[;,\t]/).slice(0, 2).join(" - ") : l));
+  const links = lineas.filter((l) => extraerLinks(l).length);
+  if (links.length) agregarLinks(links.join("\n"));
+  const resto = lineas.filter((l) => !extraerLinks(l).length);
+  if (resto.length) agregarLista(resto);
+  aviso(`Importé ${lineas.length} ${lineas.length === 1 ? "línea" : "líneas"} de ${f.name}.`);
+});
+
+$("#cerrar-resultados").addEventListener("click", () => {
+  busquedaActual++;
+  $("#resultados").hidden = true;
+  resumen();
+});
+$("#cerrar-reproductor").addEventListener("click", cerrarReproductor);
 document.addEventListener("paste", (e) => {
   const destino = e.target;
   if (destino instanceof HTMLInputElement || destino instanceof HTMLTextAreaElement) return;
   const texto = e.clipboardData?.getData("text") || "";
-  if (extraerLinks(texto).length) {
+  if (texto.trim()) {
     e.preventDefault();
     $('.pestana[data-vista="cola"]').click();
-    agregarLinks(texto);
+    procesarTexto(texto);
   }
 });
 
@@ -657,6 +943,17 @@ function crearSimulador() {
           emitir("progreso", { id, etapa: "convirtiendo", avance: 0.5 });
           await new Promise((r) => setTimeout(r, 600));
           return { id, ruta: `${args.trabajo.carpeta}\\${args.trabajo.meta.artista} - ${args.trabajo.meta.titulo}.wav`, con_portada: true, aviso: null };
+        }
+        if (cmd === "puntaje_seguro") return 0.62;
+        if (cmd === "buscar") {
+          const q = args.consulta;
+          const base = [
+            { titulo: "Da Fonk feat. Joni", artista: "Mochakk", duracion: 262, reproducciones: 2150000, puntaje: 0.86 },
+            { titulo: "Da Fonk (Club Edit)", artista: "Mochakk", duracion: 330, reproducciones: 180000, puntaje: 0.7 },
+            { titulo: "Live @ Boiler Room São Paulo", artista: "Mochakk", duracion: 3720, reproducciones: 950000, puntaje: 0.3 },
+          ];
+          if (/zzz/i.test(q)) return base.map((b) => ({ ...b, puntaje: 0.3, url: `https://soundcloud.com/x/${encodeURIComponent(q)}-${b.titulo}` }));
+          return base.map((b) => ({ ...b, url: `https://soundcloud.com/x/${encodeURIComponent(q)}-${encodeURIComponent(b.titulo)}`, portada: null, titulo: /mochakk/i.test(q) ? b.titulo : `${q.split(" - ").pop()}${b.titulo.slice(7)}`, artista: /mochakk/i.test(q) ? b.artista : q.split(" - ")[0] }));
         }
         if (cmd === "quitar_del_historial") return historial.filter((h) => h.id !== args.id);
         if (cmd === "vaciar_historial") return [];

@@ -26,8 +26,10 @@
       <form class="pegar" id="form-pegar" autocomplete="off">
         <label for="links" class="oculto">Links</label>
         <textarea id="links" rows="1" spellcheck="false"
-          placeholder="Pega uno o varios links de SoundCloud o YouTube"></textarea>
-        <button type="submit" class="boton boton-primario">Agregar</button>
+          placeholder="Busca un tema, pega links, o pega una lista de canciones (una por línea)"></textarea>
+        <button type="submit" class="boton boton-primario" id="btn-agregar">Buscar</button>
+        <button type="button" class="boton boton-fantasma" id="btn-importar" title="Importar una lista de canciones desde un archivo .txt">Importar lista</button>
+        <input type="file" id="archivo-lista" accept=".txt,.csv,.m3u,.m3u8,text/plain" hidden>
       </form>
 
       <div class="salida" id="salida">
@@ -69,12 +71,32 @@
         </button>
       </div>
 
+      <section class="resultados" id="resultados" hidden>
+        <div class="resultados-cabeza">
+          <p class="resultados-titulo" id="resultados-titulo"></p>
+          <button type="button" class="icono" id="cerrar-resultados" title="Cerrar resultados" aria-label="Cerrar resultados">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+          </button>
+        </div>
+        <ol class="resultados-lista" id="resultados-lista"></ol>
+      </section>
+
       <ol class="cola" id="cola" aria-live="polite"></ol>
 
       <div class="vacio" id="cola-vacia">
         <img src="onda.svg" alt="" class="vacio-onda">
         <p class="vacio-titulo">Tu cola está vacía</p>
-        <p class="vacio-texto">Pega links de canciones, sets o playlists. También puedes presionar <kbd>Ctrl</kbd> + <kbd>V</kbd> en cualquier parte.</p>
+        <p class="vacio-texto">Escribe el nombre de un tema para buscarlo en SoundCloud, pega links, o pega una lista de canciones (una por línea) y WAVDWNLD busca cada una. También puedes presionar <kbd>Ctrl</kbd> + <kbd>V</kbd> en cualquier parte.</p>
+      </div>
+
+      <div class="reproductor" id="reproductor" hidden>
+        <div class="reproductor-cabeza">
+          <p class="reproductor-titulo" id="reproductor-titulo"></p>
+          <button type="button" class="icono" id="cerrar-reproductor" title="Dejar de escuchar" aria-label="Dejar de escuchar">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+          </button>
+        </div>
+        <div class="reproductor-marco" id="reproductor-marco"></div>
       </div>
 
       <footer class="pie" id="pie">
@@ -162,7 +184,9 @@
           <p class="item-estado"></p>
         </div>
         <p class="item-sub"></p>
+        <p class="coincidencia" hidden></p>
         <svg class="item-onda" viewBox="0 0 640 40" preserveAspectRatio="none" aria-hidden="true"></svg>
+        <ol class="alternativas" hidden></ol>
         <form class="editor" hidden>
           <label>Título<input name="titulo"></label>
           <label>Artista<input name="artista"></label>
